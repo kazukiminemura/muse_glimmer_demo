@@ -8,6 +8,7 @@ import secrets
 import socket
 import sqlite3
 from contextlib import closing
+from activity import activity
 from pathlib import Path
 
 from aiohttp import ClientSession, ClientError, WSMsgType, web
@@ -138,6 +139,7 @@ def snapshot(selected):
             action = args.get('command') or args.get('action') or ', '.join(
                 a.get('action','') for a in args.get('actions',[]) if isinstance(a,dict))
             log.append([e['timestamp'], e.get('tool') or e['phase'], str(action)[:140]])
+        task['activity'] = activity(db,tid)
         task['log'] = log
         return tasks, task
 
@@ -157,7 +159,7 @@ async def overview(request):
     selected = next(iter(running), None)
     tasks, task = await asyncio.to_thread(snapshot, selected)
     if task:
-        task = {key: task[key] for key in ('id', 'query', 'status', 'log', 'requests', 'final')}
+        task = {key: task[key] for key in ('id', 'query', 'status', 'log', 'requests', 'final', 'activity')}
         task['log'] = task['log'][:4]
     return web.json_response(dict(metrics=metrics, task=task, busy=bool(running), available=available(tasks),
                                   error=bool(task and task['id'] in errors)))
@@ -314,13 +316,26 @@ if not REMOTE:
     import dispatch
     dispatch.install(app)
 
+    # Both NOCA task databases live on the manager. Keep the monitor usable
+    # even when restarting the other Studio would interrupt a running task.
+    async def remote_activity(request):
+        tid = request.query.get('id','')
+        if not re.fullmatch(r'web-[a-f0-9]{10,16}', tid):
+            raise web.HTTPBadRequest()
+        path = ROOT/'.local/remotes/intel@localhost-2222/tasks/tasks.sqlite3'
+        def read():
+            with closing(sqlite3.connect(f'file:{path}?mode=ro',uri=True,timeout=1)) as db:
+                return activity(db,tid)
+        return web.json_response(await asyncio.to_thread(read))
+    app.router.add_get('/remote-activity', remote_activity)
+
     async def dual(request):
         return web.FileResponse(GUI/'dual.html')
     app.router.add_get('/dual', dual)
 app.router.add_post('/control', control)
 app.router.add_post('/dual-control', control)
 app.router.add_options('/dual-control', control)
-for url, path in {'/dual.js': GUI/'dual.js', '/dual.css': GUI/'dual.css', '/': GUI/'index.html', '/app.js': GUI/'app.js', '/style.css': GUI/'style.css',
+for url, path in {'/activity.js': GUI/'activity.js', '/activity.css': GUI/'activity.css', '/dual.js': GUI/'dual.js', '/dual.css': GUI/'dual.css', '/': GUI/'index.html', '/app.js': GUI/'app.js', '/style.css': GUI/'style.css',
                   '/rfb.js': ROOT/'.local/NOCA/internal/vmdashboard/assets/vendor/novnc/core/rfb.js'}.items():
     async def asset(request, file=path):
         return web.FileResponse(file)

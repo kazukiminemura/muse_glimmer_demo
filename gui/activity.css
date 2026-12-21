@@ -1,0 +1,6 @@
+.activity{background:#172133;color:#e6edf9;max-height:32vh;overflow:auto;flex:none;font-size:13px}
+.right .activity{border-radius:12px;max-height:26vh}
+.activity .phase{padding:10px 16px;background:#24334d;color:#deebff;font-weight:600}
+.activity summary{padding:8px 16px;cursor:pointer;color:#8ae6ce}
+.activity pre{padding:0 16px 12px;white-space:pre-wrap;overflow-wrap:anywhere;color:#e6edf9;font:13px/1.55 ui-monospace,monospace;background:transparent;max-height:none;margin:0}
+@media(max-width:760px){.right .activity{order:2;margin:0 8px}}

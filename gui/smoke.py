@@ -14,6 +14,8 @@ with sync_playwright() as driver:
     page.goto(base + '/')
     page.get_by_text('LIVE', exact=True).wait_for()
     page.click('#new')
+    assert page.is_checked('#auto')
+    page.uncheck('#auto')  # Exercise the per-task manual approval path.
     page.fill('#query', f'browser_use のみで http://127.0.0.1:8765/ を開き、Test reference に {reference} を入力して Confirm をクリックし、確認メッセージを報告してください。URL の直接編集は禁止です。')
     page.click('#submit')
     page.wait_for_function('()=>document.querySelector("#status").textContent==="応答待ち"', timeout=90000)

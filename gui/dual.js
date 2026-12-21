@@ -89,6 +89,13 @@ function monitor(i){
       const response=await fetch(base+'/overview',{signal:AbortSignal.timeout(4000)});
       if(!response.ok)throw Error();
       const {metrics:m,task:t,busy,error}=await response.json();
+      if(i===1&&t&&!t.activity){
+        try{
+          const trace=await fetch('/remote-activity?id='+encodeURIComponent(t.id),{signal:AbortSignal.timeout(2000)});
+          if(trace.ok)t.activity=await trace.json();
+        }catch{}
+      }
+      renderActivity(el('.activity'),t,busy);
       ready=!busy&&m.online;
       if(!sending)requests(t);
       buttons();
@@ -101,7 +108,7 @@ function monitor(i){
       el('.gpu').textContent=m.total?'GPU '+m.load+'%　VRAM '+(m.used/1024).toFixed(1)+' / '+(m.total/1024).toFixed(1)+' GB':'GPU 情報なし';
       const s=t?.status;
       el('h2').textContent=busy?'実行中の指示':'直近の指示';
-      el('.status').textContent=error?'実行エラー':busy?'実行中':labels[s]||s||'待機中';
+      el('.status').textContent=error?'実行エラー':busy&&s!=='planning'?'実行中':labels[s]||s||'待機中';
       el('.status').className='status '+(error||s==='failed'?'bad':busy?'work':s==='succeeded'?'ok':s==='awaiting_input'?'wait':'');
       el('p').textContent=t?.query||'まだ指示はありません';
       el('ol').replaceChildren(...(t?.log||[]).map(([date,tool,action])=>{
@@ -137,9 +144,9 @@ form.onsubmit=async e=>{
   if(!query||submit.disabled)return;
   submit.disabled=true;
   try{
-    const {id}=await post('/queue',{query,target:Number(form.querySelector('select').value)});
+    const {ids}=await post('/queue',{query,target:Number(form.querySelector('select').value)});
     if(input.value.trim()===query)input.value='';
-    feedback.textContent='受け付けました。下の一覧で割り当て先と進行状況を確認できます。';
+    feedback.textContent=ids?.length===2?'2件に分割し、1台目と2台目にそれぞれ登録しました。':'受け付けました。下の一覧で割り当て先と進行状況を確認できます。';
     feedback.className='';
     input.focus();
     await listJobs();

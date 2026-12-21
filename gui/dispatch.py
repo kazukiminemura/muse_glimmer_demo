@@ -1,6 +1,7 @@
 """Persistent FIFO on the manager. Never replay an ambiguous submission."""
 import asyncio
 import logging
+import re
 import secrets
 import sqlite3
 from pathlib import Path
@@ -12,6 +13,50 @@ PORTS = (19300, 19301)
 TERMINAL = {'succeeded', 'failed', 'stopped'}
 
 
+HEADER = re.compile(
+    r'^[ \t]*(?:#{1,4}[ \t]*)?(【)?[ \t]*(?:サーバー?[ \t]*([12１２])|([12１２])台目)'
+    r'[ \t]*(?(1)(?:[:：]([^】\n]*))?】|[:：])[ \t]*', re.M)
+COMMON = re.compile(r'^[ \t]*(?:【共通(?:条件)?】|共通(?:条件)?[:：])[ \t]*', re.M)
+
+
+def route(query, target):
+    if target:
+        return [(target, query)]
+    query = query.replace('\r\n', '\n')
+    headers = list(HEADER.finditer(query))
+    if not headers:
+        return [(0, query)]
+    prefix = query[:headers[0].start()].strip()
+    roles = {}
+    shared = ''
+    for i, h in enumerate(headers):
+        n = int(h[2] or h[3])
+        body = query[h.end():headers[i+1].start() if i+1 < len(headers) else None].strip()
+        if i == len(headers)-1:
+            marker = COMMON.search(body)
+            if marker:
+                shared, body = body[marker.end():].strip(), body[:marker.start()].strip()
+            elif len(headers) == 2:
+                # The original two-role template ends with a separate shared paragraph.
+                parts = re.split(r'\n[ \t]*\n', body, maxsplit=1)
+                if len(parts) == 2:
+                    body, shared = parts
+        role = '\n'.join(filter(None, [(h[4] or '').strip(), body]))
+        if not role or n in roles:
+            raise ValueError('各サーバーの見出しは1回ずつ書き、担当内容を入力してください。')
+        roles[n] = role
+    jobs = []
+    for n, role in roles.items():
+        text = f'【{n}台目の担当】{role}'
+        if prefix or shared:
+            text += '\n【共通条件】\n' + '\n'.join(filter(None, [prefix, shared]))
+        text += '\n自分のVMで上記の担当だけを実行してください。他のVMの操作や他の担当の代行はしないでください。'
+        if len(text) > 8000:
+            raise ValueError('共通条件と担当内容を短くしてください。')
+        jobs.append((PORTS[n-1], text))
+    return jobs
+
+
 async def enqueue(request):
     if request.content_type != 'application/json':
         raise web.HTTPBadRequest()
@@ -21,9 +66,16 @@ async def enqueue(request):
     query, target = data.get('query'), data.get('target')
     if not isinstance(query, str) or not 0 < len(query.strip()) <= 8000 or target not in (0, *PORTS):
         raise web.HTTPBadRequest(text='指示と割り当て先を確認してください')
-    tid = 'web-' + secrets.token_hex(8)
-    request.app[conn].execute("INSERT INTO jobs VALUES(?,?,?,NULL,'queued')", (tid, query.strip(), target))
-    return web.json_response({'id': tid})
+    try:
+        jobs = route(query.strip(), target)
+    except ValueError as exc:
+        raise web.HTTPBadRequest(text=str(exc))
+    rows = [('web-' + secrets.token_hex(8), text, port) for port, text in jobs]
+    db = request.app[conn]
+    with db:
+        db.execute('BEGIN')
+        db.executemany("INSERT INTO jobs VALUES(?,?,?,NULL,'queued')", rows)
+    return web.json_response({'id': rows[0][0], 'ids': [r[0] for r in rows]})
 
 
 async def listing(request):
@@ -46,7 +98,7 @@ async def assign(db, client, job, port):
         return
     base = f'http://127.0.0.1:{port}'
     async with client.post(base+'/control', headers={'Origin':base}, allow_redirects=False,
-                           json={'cmd':'run','dispatch_id':tid,'query':job['query']}) as r:
+                           json={'cmd':'run','auto':True,'dispatch_id':tid,'query':job['query']}) as r:
         if r.status in (409,503):
             db.execute("UPDATE jobs SET port=NULL,state='queued' WHERE id=?", (tid,))
         elif r.status == 200 and (await r.json())['id'] == tid:

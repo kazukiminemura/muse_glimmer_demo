@@ -38,7 +38,7 @@ $('history').onclick=()=>{
   dialog.showModal();
 };
 $('close').onclick=()=>dialog.close();
-$('new').onclick=()=>{id='new'; $('query').value=''; $('auto').checked=false; refresh(); $('query').focus();};
+$('new').onclick=()=>{id='new'; $('query').value=''; $('auto').checked=true; refresh(); $('query').focus();};
 async function control(cmd,extra={}){
   if(sending)return;
   sending=true; $('alert').textContent='';
@@ -48,14 +48,14 @@ async function control(cmd,extra={}){
     const r=await fetch('/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd,id,...extra})});
     if(!r.ok)throw Error(await r.text());
     id=(await r.json()).id;
-    if(cmd==='run'){ if($('query').value===extra.query)$('query').value=''; $('auto').checked=false; }
+    if(cmd==='run'){ if($('query').value===extra.query)$('query').value=''; $('auto').checked=true; }
     last=''; await refresh();
   }catch(e){$('alert').textContent=e.message;}
   finally{sending=false; refresh();}
 }
 $('routeLabel').hidden=location.port!=='19300';
 $('route').onchange=()=>{
-  $('auto').checked=false;
+  $('auto').checked=true;
   $('auto').disabled=$('route').checked;
   refresh();
 };
@@ -137,11 +137,12 @@ async function refresh(){
     $('gpu').title=(m.gpu||'')+'　NOCA 管理元 '+(m.manager||'');
     $('speed').textContent=m.online?(m.speed?m.speed.toFixed(1)+' tok/s':''):'モデル未接続';
     const s=task?.status, active=busy.includes(id);
+    window.renderActivity?.(document.querySelector('.activity'),task,active);
     const status=active&&!s?'起動中':labels[s]||s||'待機中';
     $('status').textContent=status; $('status').className=s==='succeeded'?'done':active?'work':'';
     const automatic=$('route').checked;
     $('submit').disabled=sending||(!automatic&&(!!busy.length||!m.online));
-    $('sendInfo').textContent=sending?'送信中…':automatic?'空いているサーバーに送信':!m.online?'モデルの接続を待っています':busy.length?'タスク実行中です。終了後に次の指示を送れます。':currentNode?.textContent+' に指示を送信';
+    $('sendInfo').textContent=sending?'送信中…':automatic?'サーバー1：とサーバー2：で分割、通常は1台':!m.online?'モデルの接続を待っています':busy.length?'タスク実行中です。終了後に次の指示を送れます。':currentNode?.textContent+' に指示を送信';
     $('submit').textContent=!automatic&&busy.length?'実行中':'送信';
     const paused=['paused','interrupted'].includes(s);
     $('pause').textContent=paused?'再開':'一時停止';

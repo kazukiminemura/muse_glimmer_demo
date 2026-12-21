@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="google" content="notranslate">
+<title>Orbit Pop · 対戦アリーナ</title>
+<link rel="stylesheet" href="style.css">
+<body>
+<header><div class="logo"><svg viewBox="0 0 54 46" width="48" height="42"><circle cx="26" cy="23" r="15" fill="#adfc53"/><ellipse cx="26" cy="23" rx="26" ry="8" transform="rotate(-32 26 23)" stroke="#f7f8ff" stroke-width="3" fill="none"/><circle cx="45" cy="8" r="4" fill="#ff768f"/></svg>ORBIT <em>POP</em></div><span id="role"></span><span id="connection">接続中</span></header>
+<main>
+<div class="pilot" id="p0"></div>
+<aside>
+<div class="match">MATCH <span id="num">01</span></div>
+<div class="vs">VS</div>
+<div id="phase">接続中</div>
+<div id="turn"></div>
+<div class="meter"><i id="progress"></i></div>
+<div class="look">NOW</div>
+<canvas id="next" width="300" height="140"></canvas>
+<div id="info">M ミント　R 赤<br>Y 黄色　V 紫<br>同色を4個つなげよう</div>
+<button id="again" hidden>もう一度対戦</button>
+</aside>
+<div class="pilot" id="p1"></div>
+</main>
+<footer><span>NOCA　画面認識</span><span>44ターンの得点勝負 ・ 上限を超えると敗北</span><span>両者の入力後に落下</span></footer>
+<template>
+<div class="name"><span class="badge"></span><div><b></b><small></small></div><strong>0000</strong></div>
+<div class="board"><canvas width="560" height="960"></canvas><div class="message" hidden></div></div>
+<div class="tops"></div><div class="stats"><span class="attack"></span><span class="switch"></span></div>
+</template>
+<script src="game.js"></script>
+</body></html>
