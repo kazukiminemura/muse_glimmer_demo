@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+running_vm() {
+    [[ -s .local/vm/vm.pid ]] || return 1
+    read -r pid < .local/vm/vm.pid || return 1
+    [[ $pid =~ ^[0-9]+$ && -r /proc/$pid/cmdline ]] &&
+        grep -zFxq "$PWD/.local/vm/pkg/usr/share/seabios/bios-256k.bin" "/proc/$pid/cmdline"
+}
+case "$1" in
+    run)
+        if [[ -s .local/vm/vm.pid ]] && running_vm; then
+            echo "Monitoring existing VM $pid until its next start"
+            while running_vm; do sleep 3; done
+            exit 0
+        fi
+        exec ./vm/boot --service ;;
+    stop)
+        running_vm || exit 0
+        timeout 10 ./vm/ssh 'sudo systemctl poweroff' || true
+        for _ in {1..40}; do running_vm || exit 0; sleep 1; done ;;
+    local|remote)
+        if [[ $1 == remote ]]; then
+            export NOCA_REMOTE=intel@localhost NOCA_REMOTE_LABEL=rtx5000 NOCA_REMOTE_GPU=1 NOCA_BRIDGE=1
+            export NOCA_VM_DIR="$PWD/.local/remotes/intel@localhost-2222"
+            [[ $(./vm/link identity) == rtx5000 ]]
+            ./vm/link ready
+            port=18931
+        else
+            ./vm/ssh 'systemctl is-active --quiet nftables && systemctl is-active --quiet noca-lab && sudo nft list chain inet noca_web output | grep -q "policy drop"'
+            port=18930
+        fi
+        curl -fsS --max-time 5 "http://127.0.0.1:$port/health" >/dev/null
+        ./vm/agent config --check >/dev/null
+        exec .local/gui/env/bin/python gui/server.py ;;
+    *) exit 2 ;;
+esac

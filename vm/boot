@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+accel=kvm
+cpu=host
+background=(-daemonize)
+if [[ ${1:-} == --service ]]; then
+    background=()
+    if [[ ! -w /dev/kvm ]]; then
+        echo 'KVM unavailable before login, using QEMU TCG' >&2
+        accel=tcg
+        cpu=max
+    fi
+elif [[ ! -w /dev/kvm ]]; then
+    [[ $(id -gn) != kvm ]] || { echo 'KVM device inaccessible' >&2; exit 1; }
+    exec sudo -n -u "$(id -un)" -g kvm -- env RESTRICT="${RESTRICT:-}" bash "$0"
+fi
+cd "$(dirname "$0")/../.local/vm"
+export LD_LIBRARY_PATH="$PWD/pkg/usr/lib/x86_64-linux-gnu"
+export QEMU_MODULE_DIR="$LD_LIBRARY_PATH/qemu"
+if [[ ${1:-} == --service ]]; then
+    test -s disk.qcow2 && test -s id_vm && test -f web-enabled || exit 1
+fi
+if [[ ! -f disk.qcow2 ]]; then
+    ssh-keygen -q -t ed25519 -N '' -f id_vm
+    printf '#cloud-config\nhostname: noca-lab\nssh_authorized_keys:\n  - %s\n' "$(cat id_vm.pub)" >user-data
+    echo 'instance-id: noca-lab' >meta-data
+    pkg/usr/bin/genisoimage -quiet -output seed.iso -volid cidata -joliet -rock user-data meta-data
+    pkg/usr/bin/qemu-img create -f qcow2 -F qcow2 -b base.qcow2 disk.qcow2 24G
+fi
+restrict=on
+[[ -f web-enabled ]] && restrict=off
+exec pkg/usr/bin/qemu-system-x86_64 -name noca-lab -machine q35,accel="$accel" -cpu "$cpu" -m 6144 -smp 4 \
+    -L pkg/usr/share/qemu -bios "$PWD/pkg/usr/share/seabios/bios-256k.bin" \
+    -nodefaults -display none -serial file:serial.log -pidfile vm.pid "${background[@]}" \
+    -drive file=disk.qcow2,if=virtio,format=qcow2 -drive file=seed.iso,if=virtio,readonly=on,format=raw \
+    -device virtio-net-pci,netdev=lab,romfile= -netdev "user,id=lab,ipv6=off,restrict=${RESTRICT:-$restrict},hostfwd=tcp:127.0.0.1:19022-:22,hostfwd=tcp:127.0.0.1:19023-:8000,hostfwd=tcp:127.0.0.1:19024-:8001,hostfwd=tcp:127.0.0.1:19025-:8002"

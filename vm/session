@@ -1,0 +1,23 @@
+#!/bin/bash
+set -eu
+cd "$HOME"
+export DISPLAY=:99 XAUTHORITY="$HOME/.Xauthority"
+touch "$XAUTHORITY"
+xauth add :99 . "$(openssl rand -hex 16)"
+Xvfb :99 -s 0 -screen 0 1280x800x24 -nolisten tcp -auth "$XAUTHORITY" &
+for i in {1..50}; do xdpyinfo >/dev/null 2>&1 && break; sleep .2; done
+openbox &
+x11vnc -localhost -rfbport 5900 -viewonly -forever -shared -nopw -display :99 -auth "$XAUTHORITY" >vnc.log 2>&1 &
+python3 -m http.server 8765 --bind 127.0.0.1 --directory "$HOME/site" >http.log 2>&1 &
+chromium --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 \
+    --user-data-dir="$HOME/profile" --no-first-run --disable-background-networking \
+    --disable-dev-shm-usage --disable-gpu --no-default-browser-check --window-size=1240,740 about:blank >chrome.log 2>&1 &
+export BROWSER_CDP_URL=http://127.0.0.1:9222 BROWSER_DISABLE_SECURITY=false BROWSER_BYPASS_CSP=false
+export NOCA_SERVICE_TLS_CERT_FILE="$HOME/server.pem" NOCA_SERVICE_TLS_KEY_FILE="$HOME/key.pem"
+export NOCA_SERVICE_TLS_CA_FILE="$HOME/server.pem" NOCA_SERVICE_AUTH_TOKEN_FILE="$HOME/token"
+export NOCA_SERVICE_AUTH_PUBLIC_DOCS=false ANONYMIZED_TELEMETRY=false
+cd controllers
+for service in computer browser terminal; do
+    "./${service}_controller" >"$HOME/$service.log" 2>&1 &
+done
+wait -n

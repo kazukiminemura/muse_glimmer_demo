@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export NOCA_AGENT_SERVICES__BASE_HOST=127.0.0.1
+export NOCA_AGENT_SERVICES__COMPUTER_USE_PORT=19023 NOCA_AGENT_SERVICES__BROWSER_PORT=19024 NOCA_AGENT_SERVICES__TERMINAL_USE_PORT=19025
+dir="$PWD/.local/vm"
+if [[ -n ${NOCA_REMOTE:-} ]]; then
+    dir=${NOCA_VM_DIR:?}
+    if [[ ${NOCA_REMOTE_GPU:-0} == 1 ]]; then
+        export NOCA_AGENT_MODELS__DEFAULT__BASE_URL=http://127.0.0.1:18931/v1
+    fi
+    export NOCA_AGENT_SERVICES__COMPUTER_USE_PORT=19123 NOCA_AGENT_SERVICES__BROWSER_PORT=19124 NOCA_AGENT_SERVICES__TERMINAL_USE_PORT=19125
+fi
+export NOCA_AGENT_SERVICES__CA_FILE="$dir/server.pem"
+export NOCA_AGENT_SERVICES__AUTH_TOKEN="$(<"$dir/token")"
+export NOCA_AGENT_STATE_DIR="$dir/tasks"
+if [[ -n ${NOCA_REMOTE:-} || -f .local/vm/web-enabled ]]; then
+    umask 077
+    export PYDANTIC_AI_NO_BANNER=1
+    exec .local/NOCA/agent/.venv/bin/python vm/guest_agent.py --config "$PWD/agent.toml" "$@"
+fi
+exec ./agent vm "$@"

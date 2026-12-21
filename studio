@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+export PATH="$PWD/.local/bin:$PATH"
+exec uv run --no-project --with aiohttp==3.14.5 python gui/server.py

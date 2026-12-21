@@ -1,0 +1,52 @@
+*{box-sizing:border-box}
+body{margin:0;color:#172742;background:#eff3f9;font:14px system-ui,"Noto Sans CJK JP",sans-serif}
+header,nav,.stats,.heading{display:flex;align-items:center;gap:12px}
+header{padding:15px 24px;background:white;font-size:21px;letter-spacing:-.6px;border-bottom:1px solid #d9e2f0}
+h1{font-size:15px;border-left:1px solid #d8e1f1;padding-left:18px;margin:0 0 0 6px;letter-spacing:0}
+#count,.live,.status{font-size:12px;font-weight:600;letter-spacing:0;border-radius:6px;background:#edf1f7;color:#576782;padding:4px 8px;white-space:nowrap}
+#count,nav a,.net{margin-left:auto}
+.on,.live.on,.status.ok,#count.on{color:#087557;background:#e0f8ee}
+.live.on:before{content:"● ";font-size:10px}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:2400px;margin:auto;padding:18px}
+article{background:white;border-radius:14px;overflow:hidden;border:1px solid #dce4f1;box-shadow:0 3px 9px #23395506}
+nav,.stats,section{padding:14px 18px}
+nav b{white-space:nowrap;font-size:16px}
+.host{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#546886;font-size:13px}
+a{white-space:nowrap;text-decoration:none;color:#284fda;font-size:13px;font-weight:600;padding:6px 10px;background:#edf2ff;border-radius:7px}
+a:hover{background:#dce6ff}
+.view{position:relative;background:#151d2b;aspect-ratio:16/10;max-height:60vh}
+.canvas,.cover{position:absolute;inset:0}
+.cover{display:grid;place-items:center;color:#cdd8ef;background:#151d2b}
+.cover[hidden]{display:none}
+.stats{flex-wrap:wrap;font-size:12px;color:#4b5f7c;border-bottom:1px solid #e5ebf4;font-variant-numeric:tabular-nums}
+.model,.net{color:#05775c}
+.status.work{background:#eaf0ff;color:#3054d0}
+.status.wait{background:#fff1d8;color:#925410}
+.bad,.status.bad{color:#bd3232}
+h2{font-size:14px;margin:0}
+p{line-height:1.65;margin:10px 0;color:#394b69;overflow-wrap:anywhere;max-height:5em;overflow:auto}
+ol{padding:0;margin:0;font-size:13px}
+li{border-top:1px solid #edf1f7;display:flex;gap:14px;padding:7px 0;overflow-wrap:anywhere}
+time{font-variant-numeric:tabular-nums;color:#697c98}
+@media(max-width:850px){main{grid-template-columns:1fr;padding:10px}header{padding:12px;gap:7px;font-size:17px}h1{padding-left:10px;font-size:13px}nav,.stats,section{padding:12px}nav{gap:6px}.stats{gap:7px}.host{font-size:11px}}
+.dispatch{max-width:2364px;margin:16px auto 0;padding:0 18px}
+form,.controls,.job{display:flex;align-items:center;gap:10px}
+form{background:white;border:1px solid #dce4f1;border-radius:14px;padding:12px}
+textarea,select,button{font:inherit;color:inherit;border:1px solid #cdd9ed;border-radius:8px;padding:10px;background:white}
+textarea{flex:1;min-width:0;resize:vertical;line-height:1.45}
+button{font-weight:600;cursor:pointer;color:white;background:#3459eb;border-color:#3459eb}
+button:hover{background:#2043c9}button:disabled{opacity:.55;cursor:default}
+#feedback{margin:8px 2px;color:#536683;font-size:13px}
+#jobs{max-height:145px;overflow:auto}
+.job{font-size:13px;padding:6px 8px;border-bottom:1px solid #dae1ef}
+.job span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.job a,.job button{font-size:12px;padding:4px 9px}
+.job button,.deny{color:#b32434;background:white;border:1px solid #ecc4c4}
+.pending:not(:empty){padding:12px;background:#fff8e9;border:1px solid #f0d9aa;border-radius:10px;margin:10px 0}
+pre,.answer,.pending strong{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+pre{max-height:160px;overflow:auto;font-size:12px;background:white;padding:10px;border-radius:8px}
+.answer{max-height:165px;overflow:auto;color:#244c73;margin-bottom:10px}
+.notice,#feedback.bad{color:#b32434;overflow-wrap:anywhere}
+.controls{margin-top:10px;flex-wrap:wrap}
+.view{max-height:46vh}
+@media(max-width:760px){form{flex-wrap:wrap}textarea{flex-basis:100%}.dispatch{padding:0 10px}form button{margin-left:auto}}

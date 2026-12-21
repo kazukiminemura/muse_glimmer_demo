@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+opts=(-F /dev/null -p 2222 -i "$PWD/.local/manager_key" -o BatchMode=yes
+    -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=6
+    -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -S "$XDG_RUNTIME_DIR/noca-manager.sock")
+if [[ $1 == connect ]]; then
+    exec ssh "${opts[@]}" -MNT -o ExitOnForwardFailure=yes \
+        -L 127.0.0.1:18931:127.0.0.1:18930 -L 127.0.0.1:19123:127.0.0.1:19023 \
+        -L 127.0.0.1:19124:127.0.0.1:19024 -L 127.0.0.1:19125:127.0.0.1:19025 intel@localhost
+fi
+exec ssh "${opts[@]}" -T intel@localhost "$1"

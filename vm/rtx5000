@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Open a session using the existing localhost:2222 SSH tunnel.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+export NOCA_MASTER="$PWD/.local/rtx5000.sock"
+target=intel@localhost
+ssh_opts=(-p 2222 -S "$NOCA_MASTER" -o StrictHostKeyChecking=yes -o ForwardAgent=no)
+if ! ssh "${ssh_opts[@]}" -O check "$target" 2>/dev/null; then
+    if [[ -S $NOCA_MASTER ]]; then
+        mv "$NOCA_MASTER" "$NOCA_MASTER.stale-$$"
+    fi
+    ssh "${ssh_opts[@]}" -fNT -M -o ServerAliveInterval=20 -o ServerAliveCountMax=3 "$target"
+fi
+[[ $(ssh "${ssh_opts[@]}" -o BatchMode=yes "$target" hostname) == rtx5000 ]] || {
+    echo 'SSH destination is not rtx5000' >&2
+    exit 1
+}
+case "${1:-studio}" in
+    boot) exec ./vm/remote boot "$target" 2222 ;;
+    studio)
+        ssh "${ssh_opts[@]}" "$target" 'cd ~/noca-lab && ./vm/node'
+        export NOCA_REMOTE_GPU=1
+        exec ./vm/remote studio "$target" 2222
+        ;;
+    *) echo 'Usage: ./vm/rtx5000 [studio|boot]' >&2; exit 2 ;;
+esac

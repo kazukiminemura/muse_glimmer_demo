@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -eu
+dir="$(cd "$(dirname "$0")/../.local/vm" && pwd)"
+options=()
+if [[ ${1:-} == --vnc ]]; then options=(-W 127.0.0.1:5900); shift; fi
+exec /usr/bin/ssh "${options[@]}" -i "$dir/id_vm" -o IdentitiesOnly=yes -o UserKnownHostsFile="$dir/known_hosts" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 -p 19022 debian@127.0.0.1 "$@"

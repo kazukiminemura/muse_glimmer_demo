@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+./vm/enable-web
+tar -C vm -cf - session index.html provision | ./vm/ssh 'tar xf - && sudo bash provision'
+./vm/ssh 'sudo cat /home/nocalab/server.pem' >.local/vm/server.pem
+./vm/ssh 'sudo cat /home/nocalab/token' >.local/vm/token
+./vm/ssh 'sudo systemctl poweroff' || true
+for i in {1..30}; do [[ ! -f .local/vm/vm.pid ]] && break; sleep 1; done
+./vm/boot

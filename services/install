@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Install persistent units on the manager or the GPU-only host.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case "$1" in
+    manager)
+        dest="$HOME/.config/systemd/user"
+        mkdir -p "$dest"
+        loginctl enable-linger "$(id -un)"
+        ctl=(systemctl --user)
+        target=default.target
+        account=""
+        ;;
+    worker)
+        dest=/etc/systemd/system
+        ctl=(sudo -n systemctl)
+        target=multi-user.target
+        account="User=$(id -un)
+Group=$(id -gn)"
+        ;;
+    *) exit 2 ;;
+esac
+write_unit() {
+    local name=$1 command=$2 deps=${3:-} settings=${4:-} tmp
+    tmp=$(mktemp)
+    cat >"$tmp" <<UNIT
+[Unit]
+Description=NOCA $name
+StartLimitIntervalSec=0
+$deps
+
+[Service]
+Type=exec
+$account
+WorkingDirectory=$PWD
+UMask=0077
+NoNewPrivileges=yes
+Environment="PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=$command
+Restart=always
+RestartSec=8
+$settings
+
+[Install]
+WantedBy=$target
+UNIT
+    if [[ $target == multi-user.target ]]; then
+        sudo -n install -m644 "$tmp" "$dest/$name.service"
+    else
+        install -m644 "$tmp" "$dest/$name.service"
+    fi
+    rm "$tmp"
+    units+=("$name.service")
+}
+units=()
+vm_options="ExecStop=$PWD/vm/service stop
+TimeoutStopSec=60"
+if [[ $1 == worker ]]; then
+    vm_options+=$'\nSupplementaryGroups=kvm'
+    write_unit noca-reverse "/usr/bin/ssh -F /dev/null -i $PWD/.local/reverse_key -NT -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o ConnectTimeout=8 -R 2222:localhost:22 intel@192.168.220.142" $'After=network-online.target ssh.socket\nWants=network-online.target ssh.socket'
+else
+    write_unit noca-link "$PWD/vm/link connect" "" "ExecStartPre=/usr/bin/rm -f %t/noca-manager.sock"
+    write_unit noca-local "$PWD/vm/service local" $'After=noca-model.service noca-vm.service\nWants=noca-model.service noca-vm.service'
+    write_unit noca-remote "$PWD/vm/service remote" $'After=noca-link.service\nWants=noca-link.service'
+fi
+write_unit noca-model "$PWD/serve.sh"
+write_unit noca-vm "$PWD/vm/service run" "" "$vm_options"
+"${ctl[@]}" daemon-reload
+"${ctl[@]}" enable "${units[@]}"

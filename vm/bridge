@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Fixed operations for the restricted manager key.
+set -euo pipefail
+cd "$HOME/noca-lab"
+case "${SSH_ORIGINAL_COMMAND:-}" in
+    identity) hostname ;;
+    status) exec systemctl is-active noca-model noca-vm noca-reverse ;;
+    ready)
+        test -f .local/vm/web-enabled
+        ./vm/ssh 'systemctl is-active --quiet nftables && systemctl is-active --quiet noca-lab && sudo nft list chain inet noca_web output | grep -q "policy drop"'
+        ;;
+    live) exec ./vm/ssh --vnc ;;
+    network) exec ./vm/ssh 'curl -4 -s --max-time 6 -o /dev/null -w "%{http_code}" https://www.google.com/generate_204' ;;
+    gpu)
+        nvidia-smi -i 0 --query-gpu=name,memory.used,memory.total,utilization.gpu --format=csv,noheader,nounits
+        tail -c 32768 .local/server.log
+        ;;
+    *) exit 64 ;;
+esac

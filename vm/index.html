@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>NOCA • Browser check</title>
+<style>
+body{background:#edf2f6;color:#102c41;font:20px sans-serif;margin:10vh auto;max-width:640px}
+main{background:white;padding:48px;border-radius:18px;border-top:6px solid #087966}
+small{color:#087966;letter-spacing:2px;font-weight:bold}
+input,button{padding:14px;font:inherit;border-radius:7px;border:1px solid #678}
+button{color:white;background:#087966;cursor:pointer}
+output{display:block;margin-top:28px;color:#087966;font-weight:bold}
+</style>
+<main><small>NOCA &nbsp; / &nbsp; ISOLATED LAB</small><h1>Browser check</h1>
+<form><p><label for="ref">Test reference</label></p>
+<input id="ref" name="ref" required maxlength="50" autocomplete="off"> <button>Confirm</button></form>
+<output></output></main>
+<script>
+const ref = new URLSearchParams(location.search).get("ref");
+if (ref) {
+  document.querySelector("input").value = ref;
+  document.querySelector("output").textContent = "Confirmed: " + ref;
+}
+</script></html>

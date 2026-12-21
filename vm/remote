@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Manage one additional KVM host without exposing controller ports on the LAN.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+action=${1:-}
+target=${2:-}
+port=${3:-22}
+if [[ ! $action =~ ^(check|create|boot|studio)$ || ! $target =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$ || ! $port =~ ^[1-9][0-9]{0,4}$ ]] || ((port > 65535)); then
+    echo 'Usage: ./vm/remote check|create|boot|studio user@host [ssh-port]' >&2
+    exit 2
+fi
+conn=(ssh -T -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10
+    -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ForwardAgent=no)
+if [[ -n ${NOCA_MASTER:-} ]]; then
+    conn+=(-S "$NOCA_MASTER")
+    "${conn[@]}" -O check "$target"
+fi
+check() {
+    "${conn[@]}" "$target" 'bash -se' <<'CHECK'
+set -eu
+. /etc/os-release
+printf '%s %s %s\n' "$(hostname)" "$PRETTY_NAME" "$(uname -m)"
+[[ $ID == ubuntu && $VERSION_ID == 24.04 && $(uname -m) == x86_64 ]] || { echo 'Expected Ubuntu 24.04 amd64' >&2; exit 1; }
+if [[ ! -w /dev/kvm ]]; then
+    sudo -n -u "$(id -un)" -g kvm -- test -w /dev/kvm || { echo 'KVM access required' >&2; exit 1; }
+fi
+for bin in apt dpkg-deb curl tar ssh ssh-keygen sha256sum sha512sum ss; do command -v "$bin" >/dev/null; done
+df -h "$HOME"
+free -h
+if ss -Hltn | grep -Eq ':1902[2-5][[:space:]]'; then echo 'VM ports in use' >&2; exit 1; fi
+[[ ! -e "$HOME/noca-lab" ]] || { echo '~/noca-lab already exists' >&2; exit 1; }
+CHECK
+}
+case "$action" in
+    check) check; exit ;;
+    create)
+        check
+        tar cf - vm/{boot,create,deploy,enable-web,web.nft,session,provision,index.html,ssh} |
+            "${conn[@]}" "$target" 'umask 077; mkdir "$HOME/noca-lab" && cd "$HOME/noca-lab" && tar xf - && ./vm/create'
+        ;;
+    boot) "${conn[@]}" "$target" 'cd "$HOME/noca-lab" && ./vm/boot' ;;
+esac
+ready='cd "$HOME/noca-lab" && test -f .local/vm/web-enabled && ./vm/ssh "systemctl is-active --quiet nftables && systemctl is-active --quiet noca-lab && sudo nft list chain inet noca_web output | grep -q \"policy drop\""'
+for i in {1..25}; do
+    if "${conn[@]}" "$target" "$ready" 2>/dev/null; then break; fi
+    if ((i == 25)); then echo 'VM or firewall not ready' >&2; exit 1; fi
+    sleep 2
+done
+[[ $action == studio ]] || { echo 'Remote VM ready'; exit 0; }
+export NOCA_REMOTE="$target" NOCA_REMOTE_PORT="$port"
+NOCA_REMOTE_LABEL=$("${conn[@]}" "$target" hostname)
+export NOCA_REMOTE_LABEL
+export NOCA_VM_DIR="$PWD/.local/remotes/$target-$port"
+mkdir -p "$NOCA_VM_DIR"
+for name in server.pem token; do
+    "${conn[@]}" "$target" "cat ~/noca-lab/.local/vm/$name" >"$NOCA_VM_DIR/$name.new"
+    test -s "$NOCA_VM_DIR/$name.new"
+    mv "$NOCA_VM_DIR/$name.new" "$NOCA_VM_DIR/$name"
+done
+export NOCA_SSH_SOCKET="${NOCA_MASTER:-$PWD/.local/remote-$$.sock}"
+forward=()
+if [[ ${NOCA_REMOTE_GPU:-0} == 1 ]]; then
+    forward+=(-L 127.0.0.1:18931:127.0.0.1:18930)
+fi
+for n in 3 4 5; do forward+=(-L "127.0.0.1:1912$n:127.0.0.1:1902$n"); done
+if [[ -n ${NOCA_MASTER:-} ]]; then
+    "${conn[@]}" -O forward "${forward[@]}" "$target"
+    trap '"${conn[@]}" -O cancel "${forward[@]}" "$target" || true' EXIT
+else
+    "${conn[@]}" -M -S "$NOCA_SSH_SOCKET" -o ExitOnForwardFailure=yes -fN "${forward[@]}" "$target"
+    trap 'ssh -S "$NOCA_SSH_SOCKET" -O exit "$target" >/dev/null 2>&1 || true' EXIT
+fi
+trap 'exit 143' TERM HUP
+./vm/agent config --check >/dev/null
+echo "NOCA Studio ($target) http://127.0.0.1:19301/"
+./studio

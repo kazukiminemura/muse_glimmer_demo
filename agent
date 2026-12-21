@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+export PYDANTIC_AI_NO_BANNER=1
+root="$(cd "$(dirname "$0")" && pwd)"
+bin="$root/.local/NOCA/agent/.venv/bin"
+case "${1:-}" in
+    vm)
+        shift
+        : "${NOCA_AGENT_SERVICES__BASE_HOST:?Set the isolated NOCA target host}"
+        : "${NOCA_AGENT_SERVICES__AUTH_TOKEN:?Set the NOCA service token}"
+        exec "$bin/noca-agent" --config "$root/agent.toml" "$@"
+        ;;
+    *) exec "$bin/python" "$root/observe.py" "$@" ;;
+esac

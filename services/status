@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ $(loginctl show-user "$(id -un)" -p Linger --value) == yes ]]
+for unit in noca-model noca-vm noca-local noca-link noca-remote; do
+    systemctl --user is-enabled --quiet "$unit"
+    systemctl --user is-active --quiet "$unit"
+    echo "$unit enabled, active"
+done
+./vm/ssh 'systemctl is-active --quiet nftables && systemctl is-active --quiet noca-lab && sudo nft list chain inet noca_web output | grep -q "policy drop"'
+[[ $(./vm/link identity) == rtx5000 ]]
+[[ $(./vm/link status) == $'active\nactive\nactive' ]]
+./vm/link ready
+echo 'rtx5000 model, VM, reverse SSH active'
+python3 - <<'PY'
+import json,socket,urllib.request
+for i,host in enumerate((socket.gethostname(),'rtx5000')):
+    for port,path in [(18930+i,'health'),(19300+i,'state')]:
+        with urllib.request.urlopen(f'http://127.0.0.1:{port}/{path}',timeout=5) as resp:
+            data=json.load(resp)
+        if path=='health':
+            if data.get('status')!='ok':raise SystemExit(f'{port} unavailable')
+        else:
+            metrics=data['metrics']
+            if not metrics.get('online') or metrics['manager']!=socket.gethostname() or metrics['inference_host']!=host:
+                raise SystemExit(f'{port} not ready')
+            print(port,host,metrics.get('gpu','GPU status pending'),len(data['tasks']),'tasks')
+PY

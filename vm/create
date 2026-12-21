@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Ubuntu 24.04 amd64 host. No system package installation on the host.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+mkdir -p .local/vm
+if [[ ! -w /dev/kvm ]]; then
+    sudo -n -u "$(id -un)" -g kvm -- test -w /dev/kvm || { echo 'KVM access required' >&2; exit 1; }
+fi
+[[ ! -e .local/vm/disk.qcow2 ]] || { echo 'VM already exists. Use ./vm/boot' >&2; exit 1; }
+(
+    cd .local/vm
+    apt download qemu-system-x86 qemu-system-common qemu-system-data qemu-utils seabios \
+        genisoimage libfdt1 libpmem1 librdmacm1t64 libslirp0 liburing2 libaio1t64 libdaxctl1 libndctl6
+    for f in *.deb; do dpkg-deb -x "$f" pkg; done
+    curl -fL --retry 3 https://cloud.debian.org/images/cloud/bookworm/20261217-2695/debian-12-genericcloud-amd64-20261217-2695.qcow2 -o base.qcow2
+    echo '13fdbdd402156a8ba32e985c5fdf25288d6be4e0adb24a99ae3201335d0ccc960cdb484dcb9378ed7706cf56f3294bba74a4e81e2def278f3e7881abbd16d368  base.qcow2' | sha512sum -c -
+    curl -fL --retry 3 https://github.com/NVIDIA/NOCA/releases/download/v0.0.1/noca-controllers-linux-x86_64-v0.0.1.tar.gz -o controllers.tgz
+    echo '710a855a3c067919b55aab12bb177e19fdf2fe4d86b60ee439f481ca99a0c012  controllers.tgz' | sha256sum -c -
+)
+RESTRICT=off ./vm/boot
+for i in {1..60}; do ./vm/ssh true 2>/dev/null && break; sleep 2; done
+./vm/ssh 'sudo apt-get update && sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nftables x11vnc xvfb openbox xterm xauth xdotool dbus-x11 chromium chromium-sandbox mousepad at-spi2-core libxtst6 libxinerama1 x11-utils fonts-liberation fonts-noto-cjk scrot xclip curl'
+./vm/ssh 'cat >controllers.tgz' <.local/vm/controllers.tgz
+./vm/deploy

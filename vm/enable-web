@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+./vm/ssh "cat >web.nft" < vm/web.nft
+./vm/ssh 'sudo bash -se' <<'SCRIPT'
+set -eu
+sudo nft -c -f /home/debian/web.nft
+install -m 644 /home/debian/web.nft /etc/nftables.conf
+mkdir -p /etc/systemd/system/noca-lab.service.d
+printf '[Unit]\nRequires=nftables.service\nAfter=nftables.service\n' >/etc/systemd/system/noca-lab.service.d/web.conf
+systemctl daemon-reload
+systemctl enable nftables
+SCRIPT
+touch .local/vm/web-enabled

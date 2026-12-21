@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+id nocalab >/dev/null 2>&1 || useradd -m -s /bin/bash nocalab
+cd /home/nocalab
+install -d -o nocalab -g nocalab site
+cp /home/debian/{session,controllers.tgz} .
+cp /home/debian/index.html site/
+mkdir -p controllers
+tar -xzf controllers.tgz -C controllers
+chmod +x session controllers/*_controller
+umask 077
+if [[ ! -s token ]]; then
+    openssl rand -hex 32 >token
+    openssl req -x509 -newkey rsa:3072 -noenc -sha256 -days 365 -keyout key.pem -out server.pem \
+        -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' \
+        -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=serverAuth'
+fi
+chown -R nocalab:nocalab /home/nocalab
+cat >/etc/systemd/system/noca-lab.service <<'UNIT'
+[Unit]
+After=network.target
+[Service]
+User=nocalab
+WorkingDirectory=/home/nocalab
+ExecStart=/usr/bin/dbus-run-session -- /home/nocalab/session
+Restart=on-failure
+RestartSec=4
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable noca-lab
